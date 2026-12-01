@@ -384,7 +384,7 @@
     },
     all: function (k) { return k === 'roundTotals' ? Array.prototype.slice.call(document.querySelectorAll('#overlay .scores td b')) : []; }
   };
-  function fxNo(el) { fxPlay('error'); if (FX && el) FX.shake(el); }
+  function fxNo(el) { fxPlay('error'); if (FX && el) FX.shake(el.classList && el.classList.contains('card') && el.firstElementChild || el); } // a card is placed by its own transform, which shake would replace
 
   // online room before the deal: who is in, the code to share, Start for the host
   function renderLobby() {
