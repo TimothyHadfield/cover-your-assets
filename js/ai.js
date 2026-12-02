@@ -10,7 +10,7 @@
   var E = node ? require('./engine.js') : root.CYAEngine;
   var O = node ? require('./odds.js') : root.CYAOdds;
 
-  var P = { keepAsset: 0.45, keepPair: 0.8, keepWild: 0.75, keepAction: 6000, expose: 0.6, gift: 0.5 };
+  var P = { keepAsset: 0.45, keepPair: 0.8, keepWild: 0.75, keepAction: 6000, expose: 1.0, gift: 0.5 };
 
   function val(st, id) { return st.cards[id].value; }
   function kind(st, id) { return st.cards[id].kind; }
