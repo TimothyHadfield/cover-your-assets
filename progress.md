@@ -14,6 +14,7 @@ Phase-2 games project: exact rules, play vs computers or online players, hint, o
 | Rules engine (classic 110-card deck, 2021 deck, advanced, 2-3p draft, teams house rule, 4 game lengths) | Done, 92 engine tests + 28 edge tests (`tests/edge.test.js`) |
 | Edge pass (2026-10-20) | Done: 48 weird scenarios, 12 failed on live, 12 fixed. See "Edge scenarios" below |
 | Computers easy / medium / hard (dollar-EV scorer) | Done; measured in Lab (hard 92% vs 3 medium, 4p) |
+| Stronger Hard (2026-12-01, bdd954f) | Exposure weight 0.6->1.0. New Hard vs field of frozen old Hard (`tests/baseline-ai.js`), 400 games: 2p 60.3% (55.5-65.0), 3p 41.7% (36.9-46.6), 4p 32.5% (27.9-37.1). Arena: `node tests/arena.js 400 4 plain new base`; sweep: `node tests/tune.js expose=0.9,1.2`. NOT verified: page play-through, advanced rules, 5-6p, Lab numbers not rerun (`npm run lab`). Next: determinized Monte Carlo, see docs/ai-strength.md |
 | Hint, Coach, odds chips (steal %, top-set risk, discard gift risk) | Done |
 | Table tab (real-table score and stack tracker) | Done |
 | Lab tab (fight calculator + simulation charts) | Done |
