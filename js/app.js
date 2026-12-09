@@ -71,6 +71,9 @@
   var G = { helped: false, daily: null, tutorial: false, recorded: false, moved: false };
   var undoStack = []; // the table before each of your moves this round (vs computers only, not in the Daily)
   var review = false;  // round end / game over: showing the move list instead of the scores
+  // Tim, 2026-12-09: "Once a game finishes, the user wants to be able to see how everything went ... or just have
+  // a picture of the board". "See the board" puts the final scores aside; the Game over bar brings them back.
+  var endView = false;
 
   // kind: '' (your own settings), 'daily' (today's deal, the same for everyone), 'tutorial' (the guided first game)
   function newGame(kind) {
@@ -81,7 +84,7 @@
     var st = E.newGame(cfg, daily ? daily.seed : tut ? CC.SEED : undefined);
     startHost(st, daily || tut ? fixedSeats(cfg.players, daily ? CP.DAILY.level : CC.LEVEL) : null);
     G = { helped: false, daily: daily ? daily.day : null, tutorial: tut, recorded: false, moved: false };
-    undoStack = []; review = false;
+    undoStack = []; review = false; endView = false;
     if (!tut && tour && tour.current() >= 0) tour.stop();
     fxPlay('shuffle'); [450, 560, 670].forEach(function (ms) { setTimeout(function () { fxPlay('cardDeal'); }, ms); });
     coach = { lost: 0, moves: 0 }; LS.set('cya.coach', coach);
@@ -188,6 +191,7 @@
     if (t >= 0 && host.seats[t].kind === 'human' && t !== me) { me = t; passCover = true; }
     sel = []; mode = null; hint = null;
     if (st.phase !== 'roundEnd' && st.phase !== 'gameOver') review = false;
+    if (st.phase !== 'gameOver') endView = false;
     if (st.phase === 'gameOver') recordGame();
     save(); render();
     if (CO) CO.update();
@@ -643,6 +647,8 @@
       var dis = c.filter(function (a) { return a.t === 'discard'; })[0];
       if (dis) html += '<button class="btn ghost" data-do="' + idx(c, dis) + '">Discard</button>';
       if (!sel.length) html += '<span class="msg" style="min-height:0;color:var(--muted);font-size:13px">Tap cards</span>';
+    } else if (v.phase === 'gameOver' && endView && !inFinale(v)) {
+      html = '<div class="endbar"><span>Game over · ' + esc(winTitle(v)) + '</span><button class="btn" data-act="showresult">Show result</button></div>';
     }
     $('bar').innerHTML = html;
     $('bar')._cands = myTurn(v) ? candidates(v) : [];
@@ -757,7 +763,7 @@
     } else if (inFinale(v)) {
       html = ''; // the table stays in view for a few seconds before the final scores
     } else if (v.phase === 'roundEnd' || v.phase === 'gameOver') {
-      html = review ? reviewPanel(v) : roundPanel(v);
+      html = v.phase === 'gameOver' && endView ? '' : review ? reviewPanel(v) : roundPanel(v);
     } else if (mode && mode.t === 'move') {
       html = '<div class="panel"><h2>Move which way?</h2><div class="row">' + mode.opts.map(function (a, i) { return '<button class="btn" data-ov="M' + i + '">' + esc(describe(v, a)) + '</button>'; }).join('') + '<button class="btn ghost" data-ov="cancel">Cancel</button></div></div>';
     }
@@ -823,7 +829,8 @@
     var extra = online() ? '' : '<button class="btn ghost" data-act="review">Review</button>' + (PF && v.phase === 'gameOver' && !G.tutorial ? '<button class="btn ghost pf-open" data-act="stats">My stats</button>' : '');
     return '<div class="panel scorepad"><h2>' + esc(title) + '</h2><div class="sub">' + sub + '</div><table class="scores"><tr><th>Player</th><th>Round</th><th>Total</th>' + (v.cfg.format === 'bestof2' ? '<th>Wins</th>' : '') + '</tr>' + rows + '</table>' + c +
       '<div class="row">' + (v.phase === 'gameOver' ? '<button class="btn" data-ov="new">' + (online() ? 'Leave room' : 'New game') + '</button>' :
-        online() && !host.snap.myTurn ? '<span class="sub">Waiting for ' + esc(seatName(host.snap.toAct[0])) + '…</span>' : '<button class="btn" data-ov="next">Next round</button>') + extra + '</div></div>';
+        online() && !host.snap.myTurn ? '<span class="sub">Waiting for ' + esc(seatName(host.snap.toAct[0])) + '…</span>' : '<button class="btn" data-ov="next">Next round</button>') + extra + '</div>' +
+      (v.phase === 'gameOver' ? '<div class="row"><button class="btn ghost" data-act="seeboard">See the board</button></div>' : '') + '</div>';
   }
   // Review: every move of this game, round by round; steals and kept sets stand out
   function reviewPanel(v) {
@@ -863,6 +870,8 @@
       if (x.dataset.act === 'daily') return startDaily();
       if (x.dataset.act === 'tutorial') return startTutorial();
       if (x.dataset.act === 'review') { review = !review; render(); return; }
+      if (x.dataset.act === 'seeboard') { endView = true; render(); return; }
+      if (x.dataset.act === 'showresult') { endView = false; render(); return; }
       if (x.dataset.act === 'end') return act({ t: 'end' });
     }
     var o = ev.target.closest('.opp, .pilebox');
