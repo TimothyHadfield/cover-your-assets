@@ -3,6 +3,8 @@
 ## START HERE
 Read this file, then `CLAUDE.md`, then `docs/rules-check.md` and `docs/ideas.md`. Last updated 2026-11-27 (fit pass, pwa build 8).
 
+2026-12-14 (app.js v10, pwa 11): **game log + challenge games** (profile kit 2.0, copied unchanged). `logSync()` in `js/app.js` runs on every `render()`; names and per-game numbers are `LOG`/`details` in `js/cyaprofile.js`. A challenge game has no Undo, hint, odds or coach pop-ups. The game the site deals by itself on first open is never a challenge (`G.auto`). Online games are now logged (not rated); not checked on live Firebase. Test: `node tests/challenge-ui.mjs <url> <outDir>`.
+
 ## Goal right now
 Phase-2 games project: exact rules, play vs computers or online players, hint, odds, real-table tracker, data lab, original art. Built and live; waiting on Tim's feedback.
 

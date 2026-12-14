@@ -76,14 +76,18 @@
   var endView = false;
 
   // kind: '' (your own settings), 'daily' (today's deal, the same for everyone), 'tutorial' (the guided first game)
-  function newGame(kind) {
-    if (online()) { var h = host; host = null; window.CYANet.leave(); if (h) h.stop(); }
+  function newGame(kind, sure, auto) {
+    // a challenge game on the table: say what leaving costs first
+    var slot = online() ? 'online' : 'g';
+    if (!sure && host && chalOpen(slot)) { PF.confirmQuit(slot).then(function (y) { if (y) newGame(kind, true); }); return; }
+    if (online()) { if (PF) PF.abandon('online'); var h = host; host = null; window.CYANet.leave(); if (h) h.stop(); }
+    if (PF && host && !online() && !G.recorded && !G.moved) PF[chalOpen('g') ? 'abandon' : 'cancel']('g'); // dealt but never played
     recordGame(); // a game left after your first move counts as a loss
     var daily = kind === 'daily' && PF ? dailyToday() : null, tut = kind === 'tutorial' && !!CC;
     var cfg = daily ? CP.DAILY.cfg : tut ? CC.CFG : { players: S.players, edition: S.edition, advanced: S.advanced, advOff: S.advOff.slice(), draft: S.draft, teams: S.teams, format: S.format, firstTurn: Math.floor(Math.random() * S.players) };
     var st = E.newGame(cfg, daily ? daily.seed : tut ? CC.SEED : undefined);
     startHost(st, daily || tut ? fixedSeats(cfg.players, daily ? CP.DAILY.level : CC.LEVEL) : null);
-    G = { helped: false, daily: daily ? daily.day : null, tutorial: tut, recorded: false, moved: false };
+    G = { helped: false, daily: daily ? daily.day : null, tutorial: tut, recorded: false, moved: false, gid: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), auto: !!auto };
     undoStack = []; review = false; endView = false;
     if (!tut && tour && tour.current() >= 0) tour.stop();
     fxPlay('shuffle'); [450, 560, 670].forEach(function (ms) { setTimeout(function () { fxPlay('cardDeal'); }, ms); });
@@ -107,6 +111,31 @@
   }
   function save() { if (host && !host.online) LS.set('cya.game', { state: host.state, seats: host.seats, me: me, meta: G }); }
 
+  // ---------- the game log (shared kit js/profile.js): opens the record, or carries it on after a reload (repeats are ignored) ----------
+  function slotNow() { return online() ? 'online' : 'g'; }
+  function isChal() { return !!PF && !!host && PF.isChallenge(slotNow()); }
+  function chalOpen(slot) { var o = PF && PF.openGame(slot); return !!(o && o.c); }
+  function oddsOn() { return S.odds && !isChal(); }
+  function bots() { return host.seats.filter(function (s) { return s.kind === 'bot'; }).map(function (s) { return s.level || (host.snap && (host.snap.options || {}).level) || 'medium'; }); }
+  function logSync(v) {
+    if (!PF || !host) return;
+    var code = null; try { code = localStorage.getItem('online.cover-your-assets'); } catch (e) { /* blocked */ }
+    if (online()) {
+      if (v && v.phase !== 'gameOver' && host.snap.mySeat >= 0 && host.snap.code) PF.begin({ slot: 'online', key: host.snap.code, mode: 'online', players: v.cfg.players, seat: CP.seatOf(v, me), variant: CP.variant(v), opp: bots() });
+      return;
+    }
+    if (!code) PF.settle(false, 'online');
+    if (G.tutorial) { PF.settle(false); return; }
+    var st = host.state, p = tableHumans();
+    if (G.recorded || st.phase === 'gameOver' || !G.gid || !p.length) return;
+    PF.begin({ key: G.gid, mode: p.length === 1 ? 'computer' : 'friends', level: p.length === 1 ? CP.tableLevel(bots()) : null, players: st.cfg.players, seat: CP.seatOf(st, p[0]), variant: CP.variant(st), opp: bots(), daily: !!G.daily, challenge: p.length === 1 && !G.auto ? undefined : false }); // a game the site dealt by itself is never a challenge
+  }
+  function recordOnline(v) {
+    if (!PF || !v || v.phase !== 'gameOver' || !PF.openGame('online')) return;
+    var d = CP.details(v, me, null); d.slot = 'online';
+    try { PF.recordResult({ mode: 'online', level: null, won: v.winner.seats.indexOf(me) >= 0, score: (v.totals || [])[me] || 0, log: d }); } catch (e) { /* stats must never break the game */ }
+  }
+
   // ---------- My stats: one result per game ----------
   function recordGame() {
     if (!PF || !host || online() || G.recorded || G.tutorial || !host.state) return;
@@ -117,6 +146,7 @@
       var you = tableHumans()[0] != null ? tableHumans()[0] : 0;
       var r = CP.result({ st: st, me: you, seats: host.seats, helped: G.helped, daily: !!G.daily });
       if (G.daily) r.date = G.daily; // a Daily finished after midnight still belongs to the day it was dealt
+      r.log = CP.details(st, you, S.coach ? coach : null); if (st.phase !== 'gameOver') r.log.abort = true;
       PF.recordResult(r);
     } catch (e) { /* stats must never break the game */ }
     save();
@@ -135,7 +165,7 @@
 
   // ---------- Undo (vs computers, not online, not in the Daily) ----------
   function canUndo() {
-    if (!host || online() || G.daily || tableHumans().length !== 1 || !undoStack.length) return false;
+    if (!host || online() || G.daily || isChal() || tableHumans().length !== 1 || !undoStack.length) return false;
     var st = host.state, u = undoStack[undoStack.length - 1];
     return st.phase !== 'gameOver' && st.phase !== 'roundEnd' && u.round === st.round;
   }
@@ -171,6 +201,7 @@
   function endOnline(msg) {
     if (msg) toast(msg);
     if (!host || !host.online) return;
+    if (PF) PF[/closed/.test(msg || '') ? 'cancel' : 'abandon']('online');
     host = null; loadLocal();
     if ($('settings').offsetParent) renderSettings();
     render();
@@ -182,6 +213,7 @@
       var sn = host.snap; me = Math.max(0, sn.mySeat);
       var seq = sn.pub ? sn.pub.seq + ':' + sn.pub.round + ':' + sn.pub.phase : null;
       if (seq !== lastSeq) { sel = []; mode = null; hint = null; lastSeq = seq; host.busy = false; }
+      var ov = V(); logSync(ov); recordOnline(ov);
       render(); if ($('settings').offsetParent) renderSettings();
       return;
     }
@@ -340,7 +372,7 @@
     coach.moves++;
     if (gap > 2500) {
       coach.lost += gap;
-      setTimeout(function () { toast('Coach: “' + describe(v, best.a) + '” was worth about ' + money(gap) + ' more. ' + best.why); }, 50);
+      if (!isChal()) setTimeout(function () { toast('Coach: “' + describe(v, best.a) + '” was worth about ' + money(gap) + ' more. ' + best.why); }, 50);
     }
     LS.set('cya.coach', coach);
   }
@@ -350,6 +382,7 @@
     if (!host) return;
     var v = V();
     if (!v) { fxPrev = null; return renderLobby(); }
+    logSync(v);
     // the last play stays on the normal table a few seconds (winner's seat glowing) before the final
     // scores: the ending is a moment, not a cut (Catan lesson, 2026-11-25)
     if (v.phase === 'gameOver' && fxPrev && fxPrev.phase !== 'gameOver' && S.speed !== 'test') {
@@ -414,7 +447,7 @@
     var b = ev.target.closest('[data-net]'); if (!b || !window.CYANet) return;
     var k = b.dataset.net, sn = host && host.snap;
     if (k === 'start') window.CYANet.start();
-    else if (k === 'leave') { window.CYANet.leave(); }
+    else if (k === 'leave') { if (chalOpen('online')) PF.confirmQuit('online').then(function (y) { if (y) window.CYANet.leave(); }); else window.CYANet.leave(); }
     else if (k.indexOf('seat') === 0 && sn) { var i = +k.slice(4); window.CYANet.setSeat(i, sn.seats[i].kind === 'empty' ? 'computer' : 'empty'); }
     else if (k === 'create') netCreate();
     else if (k === 'join') netJoin();
@@ -438,7 +471,7 @@
   function renderStatus(v) {
     var tot = v.cfg.teams ? E.units(v, v.totals).vals[v.team[me]] : v.totals[me];
     var target = v.cfg.format === 'million' ? ' of $1M' : '';
-    $('status').innerHTML = (online() ? 'Room <b>' + esc(host.snap.code) + '</b> · ' : G.daily ? 'Daily · ' : '') + 'Round ' + v.round + ' · <b>' + money(tot + 0) + '</b>' + target;
+    $('status').innerHTML = (isChal() ? PF.markHTML(slotNow()) + ' ' : '') + (online() ? 'Room <b>' + esc(host.snap.code) + '</b> · ' : G.daily ? 'Daily · ' : '') + 'Round ' + v.round + ' · <b>' + money(tot + 0) + '</b>' + target;
   }
 
   function oppOrder(v) { var o = []; for (var i = 1; i < v.cfg.players; i++) o.push((me + i) % v.cfg.players); return o; }
@@ -503,7 +536,7 @@
       var mate = v.cfg.teams && v.team[s] === v.team[me];
       var chip = '';
       var ch = tgt.filter(function (a) { return a.t === 'challenge'; })[0];
-      if (ch && S.odds) {
+      if (ch && oddsOn()) {
         var co = O.challengeOdds(v, me, s, ch.depth, E);
         chip = '<div class="chip" style="background:' + scale(co.pWin) + '">Steal ' + pct(co.pWin) + '</div>';
       } else if (tgt.length) chip = '<div class="chip" style="background:var(--accent)">' + (tgt[0].t === 'swap' ? 'Swap' : 'Move') + '</div>';
@@ -560,7 +593,7 @@
     if (pb && pb.clientHeight > 10) w = towerW(pb.clientWidth, pb.clientHeight, k.length, window.innerWidth >= 900 ? 96 : 56, w);
     var fresh = (lastSeen.sets[me] || 0) < k.length; lastSeen.sets = v.stacks.map(function (x) { return x.length; });
     var info = '<div class="big">' + money(E.stackValue(v, me)) + '</div><div>' + k.length + ' set' + (k.length === 1 ? '' : 's') + ' this round</div>';
-    if (S.odds && k.length && !covered(v)) {
+    if (oddsOn() && k.length && !covered(v)) {
       var r = O.topRisk(v, me, E);
       if (r.safe) info += '<div class="risk" style="background:' + scale(1) + '">Nest egg: safe <button class="q" data-q="nest">?</button></div>';
       else info += '<div class="risk" style="background:' + scale(1 - r.anyBeat) + '">' + pct(r.anyBeat) + ' risk · ' + money(r.value) + ' <button class="q" data-q="risk">?</button></div>';
@@ -631,7 +664,7 @@
     var html = '';
     if (myTurn(v)) {
       var c = candidates(v);
-      html += '<button class="btn ghost" data-act="hint">Hint</button>';
+      if (!isChal()) html += '<button class="btn ghost" data-act="hint">Hint</button>';
       if (canUndo()) html += '<button class="btn ghost" data-act="undo">Undo</button>';
       if (v.acts > 0) html += '<button class="btn ghost" data-act="end">Done</button>';
       var pair = c.filter(function (a) { return a.t === 'pair'; })[0];
@@ -661,7 +694,7 @@
     var t = E.toAct(v);
     if (hint) m = '<span>Hint: <b>' + esc(describe(v, hint.a)) + '</b></span><span class="sub">' + esc(hint.why) + '</span>';
     else if (v.phase === 'turn' && t === me && host.seats[me].kind === 'human') {
-      if (sel.length === 1 && S.odds) {
+      if (sel.length === 1 && oddsOn()) {
         var g = O.giftRisk(v, me, sel[0]);
         var c = candidates(v);
         var ch = c.filter(function (a) { return a.t === 'challenge'; }).length;
@@ -687,7 +720,7 @@
     if (window.innerWidth < 900) return;
     var html = '';
     if (covered(v)) { $('oddsPanel').innerHTML = ''; return; } // odds come from the hidden hand
-    if (S.odds && v.stacks[me].length) {
+    if (oddsOn() && v.stacks[me].length) {
       var r = O.topRisk(v, me, E);
       html += '<div class="o-row"><span>Your top set</span><span>' + money(r.value) + '</span></div>';
       if (r.safe) html += '<div class="o-row"><span>Nest egg</span><span style="color:' + scale(1) + '">safe</span></div>';
@@ -697,7 +730,7 @@
         html += '<div class="o-row"><span>Your defenders</span><span>' + r.mine + '</span></div>';
       }
     }
-    if (S.odds && Array.isArray(v.hands[me])) {
+    if (oddsOn() && Array.isArray(v.hands[me])) {
       oppOrder(v).forEach(function (s) {
         if (!E.canChallengeAt(v, me, s, 0)) return;
         var co = O.challengeOdds(v, me, s, 0, E);
@@ -708,8 +741,8 @@
       html += '<div class="o-row"><span>Cards you haven\'t seen</span><span>' + un.total + '</span></div>';
       html += '<div class="o-row"><span>Wilds not seen</span><span>' + ((un.byType.gold || 0) + (un.byType.silver || 0) + (un.byType.penny || 0)) + '</span></div>';
     }
-    if (S.coach) html += '<div class="o-row"><span>Coach: left on table</span><span>' + money(Math.round(coach.lost)) + '</span></div>';
-    $('oddsPanel').innerHTML = html || '<div class="o-row"><span>Odds show up once there are sets on the table.</span><span></span></div>';
+    if (S.coach && !isChal()) html += '<div class="o-row"><span>Coach: left on table</span><span>' + money(Math.round(coach.lost)) + '</span></div>';
+    $('oddsPanel').innerHTML = html || '<div class="o-row"><span>' + (isChal() ? 'No odds in a challenge game.' : 'Odds show up once there are sets on the table.') + '</span><span></span></div>';
     var lg = '';
     v.log.slice(-60).reverse().forEach(function (e) { lg += '<li>' + logText(v, e) + '</li>'; });
     $('log').innerHTML = lg;
@@ -739,9 +772,9 @@
         var my = O.myFighters(v, me, set.type).length, opp = b.toAct === b.attacker ? b.defender : b.attacker;
         var un = O.unseen(v, me), m = O.fighters(v, un, set.type);
         var pw = O.atMost(un.total, m, O.handLen(v, opp), my - 1);
-        if (S.odds) html += '<div class="odds-line" style="color:' + scale(pw) + '">If you both play everything: you win ' + pct(pw) + ' <button class="q" data-q="fight">?</button></div>';
+        if (oddsOn()) html += '<div class="odds-line" style="color:' + scale(pw) + '">If you both play everything: you win ' + pct(pw) + ' <button class="q" data-q="fight">?</button></div>';
         html += '<div class="row">' + L.map(function (a, i) { return '<button class="btn ' + (a.t === 'fold' ? 'ghost' : '') + '" data-ov="L' + i + '">' + esc(describe(v, a)) + '</button>'; }).join('') +
-          '<button class="btn ghost" data-act="hint">Hint</button></div>';
+          (isChal() ? '' : '<button class="btn ghost" data-act="hint">Hint</button>') + '</div>';
         if (hint) html += '<div class="sub" style="text-align:center;margin-top:8px">Hint: <b>' + esc(describe(v, hint.a)) + '</b> · ' + esc(hint.why) + '</div>';
         ov._legal = L;
       } else html += '<div class="sub" style="text-align:center">' + esc(seatName(t)) + ' is deciding…</div>';
@@ -827,7 +860,7 @@
       c = '<div class="sub" style="margin-top:8px">You ' + bits.join(', ') + '.' + (G.helped ? ' Played with Hint or Undo: not rated.' : '') + '</div>' + c;
     }
     var extra = online() ? '' : '<button class="btn ghost" data-act="review">Review</button>' + (PF && v.phase === 'gameOver' && !G.tutorial ? '<button class="btn ghost pf-open" data-act="stats">My stats</button>' : '');
-    return '<div class="panel scorepad"><h2>' + esc(title) + '</h2><div class="sub">' + sub + '</div><table class="scores"><tr><th>Player</th><th>Round</th><th>Total</th>' + (v.cfg.format === 'bestof2' ? '<th>Wins</th>' : '') + '</tr>' + rows + '</table>' + c +
+    return '<div class="panel scorepad"><h2>' + esc(title) + '</h2><div class="sub">' + sub + '</div><table class="scores"><tr><th>Player</th><th>Round</th><th>Total</th>' + (v.cfg.format === 'bestof2' ? '<th>Wins</th>' : '') + '</tr>' + rows + '</table>' + c + (PF && v.phase === 'gameOver' && !online() && tableHumans().length === 1 ? PF.challengeHTML() : '') +
       '<div class="row">' + (v.phase === 'gameOver' ? '<button class="btn" data-ov="new">' + (online() ? 'Leave room' : 'New game') + '</button>' :
         online() && !host.snap.myTurn ? '<span class="sub">Waiting for ' + esc(seatName(host.snap.toAct[0])) + '…</span>' : '<button class="btn" data-ov="next">Next round</button>') + extra + '</div>' +
       (v.phase === 'gameOver' ? '<div class="row"><button class="btn ghost" data-act="seeboard">See the board</button></div>' : '') + '</div>';
@@ -979,6 +1012,7 @@
     html += row('Teams (4 or 6) <button class="q" data-q="teams">?</button>', sw('teams', S.teams, !(S.players === 4 || S.players === 6) || S.draft));
     html += row('Game length', '<select data-set="format">' + [['million', 'First to $1M'], ['quick', 'One round'], ['three', 'Three rounds'], ['bestof2', 'First to 2 round wins']].map(function (o) {
       return '<option value="' + o[0] + '"' + (o[0] === S.format ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>');
+    if (PF && S.seats.slice(0, S.players).filter(function (s) { return s.kind === 'human'; }).length === 1) html += PF.challengeHTML();
     html += '<div class="row" style="justify-content:flex-start"><button class="btn" data-set-act="new">Start new game</button>' +
       (PF ? '<button class="btn ghost" data-act="daily">' + (dailyDone() ? 'Daily ✓' : 'Daily game') + '</button><button class="btn ghost pf-open" data-act="stats">' + PF.avatarSVG(PF.avatar, 20) + 'My stats</button>' : '') +
       (CO ? '<button class="btn ghost" data-act="tutorial">Guided game</button>' : '') + '</div>';
@@ -1073,7 +1107,7 @@
     if (saved && saved.state && saved.state.cards) {
       try {
         var m = saved.meta || {};
-        G = { helped: !!m.helped, daily: typeof m.daily === 'string' ? m.daily : null, tutorial: !!m.tutorial, recorded: !!m.recorded, moved: !!m.moved };
+        G = { helped: !!m.helped, daily: typeof m.daily === 'string' ? m.daily : null, tutorial: !!m.tutorial, recorded: !!m.recorded, moved: !!m.moved, gid: m.gid || null, auto: !!m.auto };
         undoStack = []; review = false;
         // the Daily and the guided game use their own seats; your Settings seats stay as they were
         if (!G.daily && !G.tutorial) S.seats = saved.seats.map(function (s, i) { return Object.assign({}, S.seats[i] || {}, s); }).concat(S.seats.slice(saved.seats.length));
@@ -1084,8 +1118,8 @@
         if (passCover) me = t;
         host.schedule();
         if (host.state.phase === 'gameOver') recordGame();
-      } catch (e) { newGame(); }
-    } else { firstVisit = true; newGame(); }
+      } catch (e) { newGame('', true, true); }
+    } else { firstVisit = true; newGame('', true, true); }
   }
   var firstVisit = false;
 

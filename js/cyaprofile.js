@@ -3,7 +3,7 @@
  *
  * What counts as one game: a whole game vs computers. Leaving after your first move counts as a loss.
  * A game where you used Hint or Undo counts as "with help" and isn't rated. The guided first game isn't counted.
- * Several people on one phone: counted as played, no winner of mine. Online games aren't counted here.
+ * Several people on one phone: counted as played, no winner of mine. Online games are logged, not rated.
  * Plain script: window.CYAProfile in the browser, module.exports in node (tests/profile.test.js). */
 (function (root) {
   'use strict';
@@ -32,11 +32,26 @@
   // Today's Daily game: the same deal for everyone that day. Standard game (classic deck, first to $1M), you + 3 Medium.
   var DAILY = { level: 'medium', players: 4, cfg: { players: 4, edition: 'classic', advanced: false, draft: false, teams: false, format: 'million' } };
 
+  // Names for the Stats tab (the game log, kit 2.0). Money is kept in thousands of dollars.
+  var LOG = { scoreName: 'Money ($K)', othersName: 'Best opponent ($K)', roundsName: 'Rounds', note: 'No undo, hints, odds or coach. Quitting is a loss.',
+    x: { steals: { name: 'Sets stolen', dp: 1 }, big: { name: 'Biggest steal ($K)', dp: 0 }, kept: { name: 'Challenges fought off', dp: 1 }, lost: { name: 'Sets lost', dp: 1 }, fights: { name: 'Your challenges won', pct: true }, per: { name: 'Money per round ($K)', dp: 0 }, left: { name: 'Left on the table ($K)', dp: 0 } } };
+  var FMT = { million: 'to $1M', quick: 'one round', three: 'three rounds', bestof2: '2 round wins' };
+  function variant(st) { var c = st.cfg; return (c.edition === 'e2021' ? 'New deck' : 'Classic') + (c.advanced ? ', advanced' : '') + (c.draft ? ', draft' : '') + (c.teams ? ', teams' : '') + ', ' + (FMT[c.format] || c.format); }
+  function seatOf(st, me) { var n = st.cfg.players; return (me - (st.cfg.firstTurn | 0) + n) % n + 1; }
+  function k$(x) { return Math.round((x || 0) / 100) / 10; }
+  // coach = { lost, moves }: money the Hard computer's choices would have made more (null when it wasn't counted)
+  function details(st, me, coach) {
+    var s = summary(st, me), T = st.totals || [], tried = (st.log || []).filter(function (e) { return e.m === 'challenge' && e.s === me; }).length;
+    var rounds = (st.history || []).length || st.round || 1;
+    return { score: k$(T[me]), others: T.filter(function (_, i) { return i !== me && !(st.cfg.teams && st.team && st.team[i] === st.team[me]); }).map(k$), rounds: st.round || null, players: st.cfg.players, seat: seatOf(st, me), variant: variant(st),
+      x: { steals: s.steals, big: k$(s.bestSteal), kept: s.kept, lost: s.lost, fights: tried ? Math.min(1, s.steals / tried) : null, per: k$((T[me] || 0) / rounds), left: coach && coach.moves ? k$(coach.lost) : null } };
+  }
+
   function init(onDaily) {
     if (!root.Profile) return false;
     root.Profile.init({
       game: 'cover-your-assets', levels: LEVELS, achievements: ACH, draws: false,
-      modes: { computer: { name: 'vs computer' }, help: { name: 'With help' }, friends: { name: 'One phone' } },
+      modes: { computer: { name: 'vs computer' }, help: { name: 'With help' }, friends: { name: 'One phone' }, online: { name: 'Online' } }, log: LOG,
       daily: { title: 'Daily game', onPlay: function () { if (onDaily) onDaily(); } }
     });
     return true;
@@ -77,7 +92,7 @@
     return { mode: mode, level: level, won: w, score: score, daily: !!g.daily && mode !== 'friends', extra: extra };
   }
 
-  var api = { LEVELS: LEVELS, ACH: ACH, DAILY: DAILY, RANK: RANK, init: init, tableLevel: tableLevel, summary: summary, result: result };
+  var api = { LEVELS: LEVELS, ACH: ACH, DAILY: DAILY, RANK: RANK, LOG: LOG, variant: variant, seatOf: seatOf, details: details, init: init, tableLevel: tableLevel, summary: summary, result: result };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.CYAProfile = api;
 })(typeof window !== 'undefined' ? window : globalThis);
