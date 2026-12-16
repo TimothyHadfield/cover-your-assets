@@ -462,8 +462,8 @@
     window.CYANet.create(myName(), seats, options).then(function (r) { netBusy(false); if (!r.ok) $('netNote').textContent = r.message || 'Could not open a room.'; });
   }
   function netJoin() {
-    var code = ($('netCode').value || '').trim();
-    if (code.length < 4) { $('netNote').textContent = 'Type the 5-letter room code.'; return; }
+    var code = ($('netCode').value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!/^([0-9]{2}|[A-Z0-9]{4,8})$/.test(code)) { $('netNote').textContent = 'Type the room code.'; return; }
     netBusy(true); $('netNote').textContent = 'Joining…';
     window.CYANet.join(code, myName()).then(function (r) { netBusy(false); if (!r.ok) $('netNote').textContent = r.message || 'Could not join.'; });
   }

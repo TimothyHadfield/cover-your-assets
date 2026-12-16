@@ -1,6 +1,7 @@
-/* Online rooms: wraps online.js (shared Firebase layer, loaded only when used) in the same
+/* Online rooms: wraps online.js (shared Firebase layer; Firebase loads only when used) in the same
    host interface the Play tab already drives (viewFor / submit / onChange / seats). */
 import { makeGame } from "./game.mjs?v=3";
+import { findPlayers } from "./online.js?v=9e5f984d";
 
 const game = makeGame(window.CYAEngine, window.CYAAI);
 const RESUME_KEY = "online." + game.id;
@@ -30,7 +31,7 @@ OnlineHost.prototype.stop = function () {};
 
 async function open() {
   if (room) return room;
-  const { createOnline } = await import("./online.js?v=a3d0418b");
+  const { createOnline } = await import("./online.js?v=9e5f984d");
   room = createOnline({ game, gameId: game.id, botDelayMs: 900 });
   host = new OnlineHost(room);
   room.on("change", (snap) => {
@@ -60,6 +61,9 @@ window.CYANet = {
   async close() { if (!room) return { ok: true }; return room.close(); },
   pending() { try { const v = JSON.parse(localStorage.getItem(RESUME_KEY)); return !!(v && v.code); } catch (e) { return false; } },
 };
+
+// "Find players" (shared online.js): lists waiting rooms; a tap types the code and presses Join.
+findPlayers({ online: open, code: "#netCode", join: '[data-net="join"]', create: '[data-net="create"]' });
 
 // a reload in the middle of an online game puts you back in your room
 if (window.CYANet.pending()) {
