@@ -1,7 +1,7 @@
 /* Online rooms: wraps online.js (shared Firebase layer; Firebase loads only when used) in the same
    host interface the Play tab already drives (viewFor / submit / onChange / seats). */
 import { makeGame } from "./game.mjs?v=3";
-import { findPlayers } from "./online.js?v=7fa634ee";
+import { findPlayers } from "./online.js?v=b68202f2";
 
 const game = makeGame(window.CYAEngine, window.CYAAI);
 const RESUME_KEY = "online." + game.id;
@@ -31,7 +31,7 @@ OnlineHost.prototype.stop = function () {};
 
 async function open() {
   if (room) return room;
-  const { createOnline } = await import("./online.js?v=7fa634ee");
+  const { createOnline } = await import("./online.js?v=b68202f2");
   room = createOnline({ game, gameId: game.id, botDelayMs: 900 });
   host = new OnlineHost(room);
   room.on("change", (snap) => {
