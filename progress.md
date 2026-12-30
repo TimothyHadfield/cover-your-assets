@@ -1,6 +1,8 @@
 # Cover Your Assets — progress
 
 ## START HERE
+2026-12-30 (app.js v12, pwa 15): **a running game is never replaced in one tap** (new-user test). Start new game, the Daily and the tutorial go through `leaveThen()`: a regular game with a move made asks "Quit this game?" (`askQuit`, same box as the challenge games'); a dealt-only, finished or guided game doesn't. `node tests/keep-game-ui.mjs` (serves itself; failed on the old code).
+
 Read this file, then `CLAUDE.md`, then `docs/rules-check.md` and `docs/ideas.md`. Last updated 2026-11-27 (fit pass, pwa build 8).
 
 2026-12-14 (app.js v10, pwa 11): **game log + challenge games** (profile kit 2.0, copied unchanged). `logSync()` in `js/app.js` runs on every `render()`; names and per-game numbers are `LOG`/`details` in `js/cyaprofile.js`. A challenge game has no Undo, hint, odds or coach pop-ups. The game the site deals by itself on first open is never a challenge (`G.auto`). Online games are now logged (not rated); not checked on live Firebase. Test: `node tests/challenge-ui.mjs <url> <outDir>`.

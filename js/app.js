@@ -75,11 +75,31 @@
   // a picture of the board". "See the board" puts the final scores aside; the Game over bar brings them back.
   var endView = false;
 
+  // leaving this table now would throw away a game you have made a move in (never dealt-only, finished or guided games)
+  function inPlay() { return !!host && !online() && G.moved && !G.recorded && !G.tutorial && !!host.state && host.state.phase !== 'gameOver'; }
+  /** The question challenge games ask (js/profile.js confirmQuit, same box and buttons), for a regular game. */
+  function askQuit(then) {
+    var box = document.createElement('div'), loss = !!PF && tableHumans().length === 1 && host.seats.length > 1;
+    box.className = 'pf-ov pf-ask';
+    box.innerHTML = '<div class="pf-dlg" role="alertdialog" aria-modal="true" aria-label="Quit this game?"><b>Quit this game?</b><p>' + (loss ? 'It counts as a loss.' : 'It will be lost.') + '</p><div><button type="button" class="pf-btn" data-a="0">Keep playing</button><button type="button" class="pf-btn bad" data-a="1">Quit</button></div></div>';
+    function end(y) { box.remove(); document.removeEventListener('keydown', key, true); if (y) then(); }
+    function key(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(false); } }
+    box.addEventListener('click', function (e) { e.stopPropagation(); if (e.target === box) return end(false); var b = e.target.closest('[data-a]'); if (b) end(b.dataset.a === '1'); });
+    document.addEventListener('keydown', key, true);
+    document.body.appendChild(box);
+    box.querySelector('[data-a="0"]').focus({ preventScroll: true });
+  }
+  /** A game is on the table: say what leaving it costs first, then go on only if you still want to. */
+  function leaveThen(go) {
+    var slot = online() ? 'online' : 'g';
+    if (host && chalOpen(slot)) PF.confirmQuit(slot).then(function (y) { if (y) go(); });
+    else if (inPlay()) askQuit(go);
+    else go();
+  }
+
   // kind: '' (your own settings), 'daily' (today's deal, the same for everyone), 'tutorial' (the guided first game)
   function newGame(kind, sure, auto) {
-    // a challenge game on the table: say what leaving costs first
-    var slot = online() ? 'online' : 'g';
-    if (!sure && host && chalOpen(slot)) { PF.confirmQuit(slot).then(function (y) { if (y) newGame(kind, true); }); return; }
+    if (!sure) { leaveThen(function () { newGame(kind, true, auto); }); return; }
     if (online()) { if (PF) PF.abandon('online'); var h = host; host = null; window.CYANet.leave(); if (h) h.stop(); }
     if (PF && host && !online() && !G.recorded && !G.moved) PF[chalOpen('g') ? 'abandon' : 'cancel']('g'); // dealt but never played
     recordGame(); // a game left after your first move counts as a loss
@@ -1128,8 +1148,7 @@
   function startTutorial() {
     if (!CO) return;
     if (PF && PF.isOpen()) PF.closePanel();
-    newGame('tutorial'); showTab('play');
-    tour.reset(); tour.start();
+    leaveThen(function () { newGame('tutorial', true); showTab('play'); tour.reset(); tour.start(); });
   }
   function setupCoach() {
     if (!CO) return;
