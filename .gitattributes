@@ -2,3 +2,6 @@
 js/table.js -text
 css/table.css -text
 js/online.js -text
+js/pwa.js -text
+sw.js -text
+tools/pwa-check.mjs -text
