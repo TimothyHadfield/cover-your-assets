@@ -657,3 +657,7 @@ select { padding-right: 26px; background-image: url("data:image/svg+xml,%3Csvg x
   .center:not(.drafting) .pile, .center:not(.drafting) .pile .slot { width: 76px; }
   .center:not(.drafting) .pile .slot { --card-w: 76px; }
 }
+/* the game's icon at the top left: opens the menu of all games */
+.top .home { position: relative; flex: none; padding: 0; margin-right: 2px; }
+.top .home img { display: block; width: 26px; height: 26px; border-radius: 6px; }
+.top .home::after { content: ""; position: absolute; inset: -8px -6px -8px -8px; }
