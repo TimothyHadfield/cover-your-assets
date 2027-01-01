@@ -1,6 +1,7 @@
 # Cover Your Assets — progress
 
 ## START HERE
+2027-01-01 (app.js v13, pwa 22): **shared kits swapped: `online.js` e980ca45, profile 2.5.2, fx 1.0.4** (nobody waits after the host's page reloads right after a friend's move; leaving takes at most about 3 s). Back while the host hasn't answered stops the join (`CYANet.joining`), a join that was left says nothing (`r.left`). `js/net.js` `leave()` puts its own screen back afterwards: the kit sends no "change" for one's own leaving.
 2026-12-30 (app.js v12, pwa 15): **a running game is never replaced in one tap** (new-user test). Start new game, the Daily and the tutorial go through `leaveThen()`: a regular game with a move made asks "Quit this game?" (`askQuit`, same box as the challenge games'); a dealt-only, finished or guided game doesn't. `node tests/keep-game-ui.mjs` (serves itself; failed on the old code).
 
 Read this file, then `CLAUDE.md`, then `docs/rules-check.md` and `docs/ideas.md`. Last updated 2026-11-27 (fit pass, pwa build 8).

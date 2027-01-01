@@ -58,3 +58,6 @@
 - **Built:** challenge panel cards sized to the room above the hand (phone 42 -> 76px); hand cards 77px on SE and sideways; sideways phone layout: hand + deck/discard share the big row, stack + buttons above, challenge odds/buttons beside the cards; count badges 12px; seat money drawn above the rising deck; towers may shrink more on short screens.
 - **Verified:** new `tests/fit-ui.mjs` (6p late round, long names, tall stacks, discard, challenge; turn; early 4p; 5 sizes, WebKit): 48 fails on the old build, 0 now (1035 checks). `npm test` green, pwa-check 18/18. Screenshots looked at (393/320/sideways/1280/1440).
 - **Open:** SE discard and SE/sideways challenge cards stay below 12px values (no height); real iPhone.
+
+## 2027-01-01 — shared kits e980ca45 / 2.5.2 / 1.0.4 (kit rollout builder, pwa 22)
+- Kits copied; Back stops a join in progress, no message for a join that was left, Leave always frees the screen. Verified on the emulators in WebKit (join and leave with the host away, Back while joining, reload without internet, host reload after a friend's move) + `npm test`.

@@ -485,7 +485,7 @@
     var code = ($('netCode').value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!/^([0-9]{2}|[A-Z0-9]{4,8})$/.test(code)) { $('netNote').textContent = 'Type the room code.'; return; }
     netBusy(true); $('netNote').textContent = 'Joining…';
-    window.CYANet.join(code, myName()).then(function (r) { netBusy(false); if (!r.ok) $('netNote').textContent = r.message || 'Could not join.'; });
+    window.CYANet.join(code, myName()).then(function (r) { netBusy(false); if (!r.ok && $('netNote')) $('netNote').textContent = r.left ? '' : r.message || 'Could not join.'; }); // left = Leave or Back while the host was still asked
   }
 
   function renderStatus(v) {
@@ -1005,7 +1005,7 @@
     if (name === 'rules') renderRules();
     document.dispatchEvent(new CustomEvent('cya:tab', { detail: name }));
   }
-  window.addEventListener('popstate', function (e) { var n = (e.state && e.state.tab) || (location.hash.slice(1) || 'play'); showTab(n, true); });
+  window.addEventListener('popstate', function (e) { if (window.CYANet && window.CYANet.joining) window.CYANet.leave(); var n = (e.state && e.state.tab) || (location.hash.slice(1) || 'play'); showTab(n, true); });
   document.querySelector('.hubtab').innerHTML = '<span>Play</span>';
 
   // ---------- settings tab ----------
